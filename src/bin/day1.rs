@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use AdventOfCode2026::solve;
 
 type Parsed = Vec<u32>;
@@ -8,13 +8,10 @@ fn main() {
 }
 
 fn parse(input: &str) -> Parsed {
-    let parsed = input.lines()
-        .map(|line| line.parse::<u32>().expect("Failed to parse number"))
-        .collect::<Vec<_>>();
-
-    let mut map = HashMap::new();
-    for x in parsed {
-        map.entry(x)
+    let mut map = BTreeMap::new();
+    for line in input.lines() {
+        let parsed = line.parse::<u32>().unwrap();
+        map.entry(parsed)
             .and_modify(|v| *v += 1)
             .or_insert(1u32);
     }
