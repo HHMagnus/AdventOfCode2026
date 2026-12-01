@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use AdventOfCode2026::solve;
 
 type Parsed = Vec<u32>;
@@ -23,9 +23,9 @@ fn parse(input: &str) -> Parsed {
         .collect()
 }
 
-fn part1(mut parsed: Parsed) -> u32 {
-    parsed.reverse();
-    parsed[0] * parsed[1] * parsed[2]
+fn part1(parsed: Parsed) -> u32 {
+    let len = parsed.len();
+    parsed[len - 1] * parsed[len - 2] * parsed[len - 3]
 }
 
 fn part2(parsed: Parsed) -> u32 {
