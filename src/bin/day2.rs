@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use AdventOfCode2026::solve;
 
 type Parsed = Vec<char>;
