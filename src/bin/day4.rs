@@ -21,19 +21,10 @@ fn part1(parsed: Parsed) -> usize {
 }
 
 fn shortest_substring(line: &[char]) -> usize {
-    let used_chars = line.iter()
-        .filter(|&c| *c != '?')
-        .cloned()
-        .collect::<HashSet<char>>()
-        .into_iter()
-        .collect::<Vec<char>>();
-    if used_chars.is_empty() {
-        return 1;
-    }
     for i in 1..=line.len() {
         let chars = &line[0..i];
 
-        if check_substring(line, &used_chars, chars, 0) {
+        if check_substring(line, chars, 0) {
             return i;
         }
     }
@@ -43,7 +34,6 @@ fn shortest_substring(line: &[char]) -> usize {
 
 fn check_substring(
     remaining_line: &[char],
-    used_chars: &[char],
     substring: &[char],
     index: usize,
 ) -> bool {
@@ -59,14 +49,14 @@ fn check_substring(
             .collect::<Vec<char>>();
         let substring_len = substring.len();
         substring[index % substring_len] = line_next;
-        return check_substring(&remaining_line[1..], used_chars, &substring, index+1);
+        return check_substring(&remaining_line[1..], &substring, index+1);
     }
 
     if line_next != '?' && line_next != substring_next {
         return false;
     }
 
-    check_substring(&remaining_line[1..], used_chars, &substring, index+1)
+    check_substring(&remaining_line[1..], &substring, index+1)
 }
 
 fn part2(parsed: Parsed) -> usize {
