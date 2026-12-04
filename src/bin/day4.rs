@@ -31,18 +31,10 @@ fn shortest_substring(line: &[char]) -> usize {
         return 1;
     }
     for i in 1..=line.len() {
-        let mut attempted = HashSet::new();
-        for offset in 0..=line.len()-i {
-            let chars = &line[offset..i+offset];
-            if attempted.contains(chars) {
-                continue
-            }
-            attempted.insert(chars);
+        let chars = &line[0..i];
 
-            if check_substring(line, &used_chars, chars, 0) {
-                println!("{:?}, {:?}, {}", line, chars, i);
-                return i;
-            }
+        if check_substring(line, &used_chars, chars, 0) {
+            return i;
         }
     }
 
@@ -61,18 +53,13 @@ fn check_substring(
 
     let substring_next = substring[index % substring.len()];
     let line_next = remaining_line[0];
-    if line_next == '?' && substring_next == '?' {
-        for char in used_chars {
-            let mut substring = substring.iter()
-                .cloned()
-                .collect::<Vec<char>>();
-            substring[index] = *char;
-            let works = check_substring(&remaining_line[1..], used_chars, &substring, index+1);
-            if works {
-                return true;
-            }
-        }
-        return false;
+    if line_next != '?' && substring_next == '?' {
+        let mut substring = substring.iter()
+            .cloned()
+            .collect::<Vec<char>>();
+        let substring_len = substring.len();
+        substring[index % substring_len] = line_next;
+        return check_substring(&remaining_line[1..], used_chars, &substring, index+1);
     }
 
     if line_next != '?' && line_next != substring_next {
