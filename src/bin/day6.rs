@@ -110,26 +110,74 @@ fn part1(((size_x, size_y), matrix): Parsed) -> usize {
     *matrix.get(&(size_x/2, size_y/2)).unwrap()
 }
 
-fn part2((_, matrix): Parsed) -> String {
-    let coord1 = matrix.iter()
-        .find(|(_, x)| x == &&1)
-        .unwrap()
-        .0;
-    println!("{:?}", coord1);
-    let coord2 = matrix.iter()
-        .find(|(_, x)| x == &&2)
-        .unwrap()
-        .0;
-    println!("{:?}", coord2);
-    let coord3 = matrix.iter()
-        .find(|(_, x)| x == &&3)
-        .unwrap()
-        .0;
-    println!("{:?}", coord3);
-    let coord2026 = matrix.into_iter()
-        .find(|(_, x)| x == &2026)
-        .unwrap()
-        .0;
-    format!("{},{}", coord2026.0, coord2026.1);
-    panic!("Not known yet");
+fn part2(((size_x, size_y), matrix): Parsed) -> String {
+    let id1 = (47, 30);
+    let id2 = (29, 59);
+    let id3 = (56, 35);
+
+    let diff12 = diff(id1, id2);
+    let diff13 = diff(id1, id3);
+    let diff23 = diff(id2, id3);
+
+    let rotate90 = rotate((size_x/2, size_y/2), &matrix);
+    let rotate180 = rotate((size_x/2, size_y/2), &rotate90);
+    let rotate270 = rotate((size_x/2, size_y/2), &rotate180);
+
+    let flipped = flip_x(size_x/2, &matrix);
+    let flipped90 = rotate((size_x/2, size_y/2), &flipped);
+    let flipped180 = rotate((size_x/2, size_y/2), &flipped90);
+    let flipped270 = rotate((size_x/2, size_y/2), &flipped180);
+
+    let correctly_orientated = [
+        matrix,
+        rotate90,
+        rotate180,
+        rotate270,
+        flipped,
+        flipped90,
+        flipped180,
+        flipped270
+    ].into_iter().find(|matrix| [
+        (1, 2, diff12),
+        (1, 3, diff13),
+        (2, 3, diff23)
+    ].into_iter()
+        .all(|(id1, id2, expected_diff)| matches(matrix, id1, id2, expected_diff)))
+        .unwrap();
+
+    let actual_id1 = correctly_orientated.iter().find(|(_, v)| v == &&1).unwrap().0;
+    let offset_x = id1.0 - actual_id1.0;
+    let offset_y = id1.1 - actual_id1.1;
+
+    let coord2026 = correctly_orientated.iter().find(|(_, v)| v == &&2026).unwrap().0;
+    format!("{},{}", coord2026.0 + offset_x, coord2026.1 + offset_y)
+}
+
+fn flip_x(flipped_at_x: usize, matrix: &HashMap<(usize, usize), usize>) -> HashMap<(usize, usize), usize> {
+    matrix.into_iter()
+        .map(|((x, y), v)| ((flipped_at_x * 2 - x, *y), *v))
+        .collect()
+}
+
+fn rotate((center_x, center_y): (usize, usize), matrix: &HashMap<(usize, usize), usize>) -> HashMap<(usize, usize), usize> {
+    matrix.into_iter()
+        .map(|(&(x, y), v)| {
+            let (dx, dy) = (x as i32 - center_x as i32, y as i32 - center_y as i32);
+            let (x, y) = (center_x as i32 - dy, center_y as i32 + dx);
+            ((x as usize, y as usize), *v)
+        })
+        .collect()
+}
+
+fn diff((x1, y1): (usize, usize), (x2, y2): (usize, usize)) -> (i32, i32) {
+    (x2 as i32 - x1 as i32, y2 as i32 - y1 as i32)
+}
+
+fn matches(matrix: &HashMap<(usize, usize), usize>, id1: usize, id2: usize, expected_diff: (i32, i32)) -> bool {
+    let &id1coord = matrix.iter().find(|(_, x)| x == &&id1).unwrap().0;
+    let &id2coord = matrix.iter().find(|(_, x)| x == &&id2).unwrap().0;
+
+    let actual_diff = diff(id1coord, id2coord);
+
+    expected_diff == actual_diff
 }
