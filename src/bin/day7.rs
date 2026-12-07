@@ -225,6 +225,5 @@ fn part2(instructions: Parsed) -> String {
 fn between_known(coord_map: &HashMap<&str, (i32, i32)>, b: &str, s: &str) -> (i32, i32) {
     let (b1, b2) = coord_map.get(b).unwrap();
     let (s1, s2) = coord_map.get(s).unwrap();
-    let (o1, o2) = (s1 - b1, s2 - b2);
-    (b1 + o1, b2 + o2)
+    (2 * b1 - s1, 2 * b2 - s2)
 }
