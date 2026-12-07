@@ -8,7 +8,7 @@ fn main() {
     solve(7, parse, part1, part2);
 }
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 enum Instruction {
     At(String, (i32, i32)),
     Between(String, String, String),
@@ -92,6 +92,139 @@ fn from(coord_map: &HashMap<&str, (i32, i32)>, (offset_x, offset_y): (i32, i32),
     (x + offset_x, y + offset_y)
 }
 
-fn part2(instructions: Parsed) -> i32 {
-    0
+fn part2(instructions: Parsed) -> String {
+    let mut coord_map = instructions.iter()
+        .filter_map(|instruction| match instruction {
+            Instruction::At(char, coord) => Some((char.as_str(), coord.clone())),
+            _ => None,
+        }).collect::<HashMap<_, _>>();
+
+    let mut vec = vec!["X"];
+    let mut visited = HashSet::new();
+
+    while let Some(next) = vec.pop() {
+        println!("{:?}", next);
+        let instructions = instructions.iter().filter(|inst| match inst {
+            Instruction::At(s, _) => s == next,
+            Instruction::Between(s1, s2, s3) => s1 == next || s2 == next || s3 == next,
+            Instruction::From(s1, _, s2) => s1 == next || s2 == next,
+        }).collect::<Vec<_>>();
+
+        for instruction in instructions {
+
+            println!("{:?}", instruction);
+
+            match instruction {
+                Instruction::At(char, _) => {
+                    if !visited.contains(char) {
+                        visited.insert(char);
+                        vec.push(char);
+                    }
+                },
+                Instruction::Between(s1, s2, s3) => {
+
+                    if !visited.contains(s1) {
+                        visited.insert(s1);
+                        vec.push(s1);
+                    }
+
+                    if !visited.contains(s2) {
+                        visited.insert(s2);
+                        vec.push(s2);
+                    }
+
+                    if !visited.contains(s3) {
+                        visited.insert(s3);
+                        vec.push(s3);
+                    }
+                }
+                Instruction::From(s1, _, s2) => {
+
+                    if !visited.contains(s1) {
+                        visited.insert(s1);
+                        vec.push(s1);
+                    }
+
+                    if !visited.contains(s2) {
+                        visited.insert(s2);
+                        vec.push(s2);
+                    }
+                }
+            }
+        }
+
+
+    }
+    println!("{:?}", visited.len());
+
+    let mut known_betweens = HashMap::new();
+
+    while !coord_map.contains_key("X") {
+        println!("{}", coord_map.len());
+        for inst in instructions.iter() {
+            match inst {
+                Instruction::Between(s1, s2, s3) => {
+                    if coord_map.contains_key(s2.as_str())
+                        && coord_map.contains_key(s3.as_str())
+                        && !coord_map.contains_key(s1.as_str()){
+                        *coord_map.entry(s1.as_str())
+                            .or_default() = between(&coord_map, s2, s3);
+                    }
+                    if coord_map.contains_key(s2.as_str())
+                        && !coord_map.contains_key(s3.as_str())
+                        && coord_map.contains_key(s1.as_str()){
+                        *coord_map.entry(s3.as_str())
+                            .or_default() = between_known(&coord_map, s1, s2);
+                    }
+                    if !coord_map.contains_key(s2.as_str())
+                        && coord_map.contains_key(s3.as_str())
+                        && coord_map.contains_key(s1.as_str()){
+                        *coord_map.entry(s2.as_str())
+                            .or_default() = between_known(&coord_map, s1, s3);
+                    }
+
+                    // Already know what the point is between two unknowns
+                    if known_betweens.contains_key(&(s2, s3))
+                        && !coord_map.contains_key(s1.as_str()) {
+                        *coord_map.entry(s1.as_str())
+                            .or_default() = *known_betweens.get(&(s2, s3)).unwrap();
+                    }
+
+                    if known_betweens.contains_key(&(s3, s2))
+                        && !coord_map.contains_key(s1.as_str()) {
+                        *coord_map.entry(s1.as_str())
+                            .or_default() = *known_betweens.get(&(s3, s2)).unwrap();
+                    }
+
+                    if !known_betweens.contains_key(&(s2, s3)) &&
+                        coord_map.contains_key(s1.as_str()) {
+                        known_betweens.insert((s2, s3), *coord_map.get(s1.as_str()).unwrap());
+                    }
+                }
+                Instruction::From(s1, offset, s2) => {
+                    if coord_map.contains_key(s2.as_str())
+                        && !coord_map.contains_key(s1.as_str()){
+                        *coord_map.entry(s1.as_str())
+                            .or_default() = from(&coord_map, *offset, s2);
+                    }
+
+                    if !coord_map.contains_key(s2.as_str())
+                        && coord_map.contains_key(s1.as_str()){
+                        *coord_map.entry(s2.as_str())
+                            .or_default() = from(&coord_map, (-offset.0, -offset.1), s1);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let &shovel = coord_map.get("X").unwrap();
+    format!("{},{}", shovel.0, shovel.1)
+}
+
+fn between_known(coord_map: &HashMap<&str, (i32, i32)>, b: &str, s: &str) -> (i32, i32) {
+    let (b1, b2) = coord_map.get(b).unwrap();
+    let (s1, s2) = coord_map.get(s).unwrap();
+    let (o1, o2) = (s1 - b1, s2 - b2);
+    (b1 + o1, b2 + o2)
 }
