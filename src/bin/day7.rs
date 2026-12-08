@@ -92,137 +92,60 @@ fn from(coord_map: &HashMap<&str, (i32, i32)>, (offset_x, offset_y): (i32, i32),
 }
 
 fn part2(instructions: Parsed) -> String {
-    let mut coord_map = instructions.iter()
-        .filter_map(|instruction| match instruction {
-            Instruction::At(char, coord) => Some((char.as_str(), coord.clone())),
-            _ => None,
-        }).collect::<HashMap<_, _>>();
+    let equations = instructions.iter().map(|inst| match inst {
+        Instruction::At(a, pos) => (vec![(a, 1.0)], *pos),
+        Instruction::Between(a, b, c) => (vec![(a, 2.0), (b, -1.0), (c, -1.0)], (0, 0)),
+        Instruction::From(a, offset, b) => (vec![(a, 1.0), (b, -1.0)], *offset),
+    }).collect::<Vec<_>>();
 
-    let mut vec = vec!["X"];
-    let mut visited = HashSet::new();
-
-    while let Some(next) = vec.pop() {
-        println!("{:?}", next);
-        let instructions = instructions.iter().filter(|inst| match inst {
-            Instruction::At(s, _) => s == next,
-            Instruction::Between(s1, s2, s3) => s1 == next || s2 == next || s3 == next,
-            Instruction::From(s1, _, s2) => s1 == next || s2 == next,
-        }).collect::<Vec<_>>();
-
-        for instruction in instructions {
-
-            println!("{:?}", instruction);
-
-            match instruction {
-                Instruction::At(char, _) => {
-                    if !visited.contains(char) {
-                        visited.insert(char);
-                        vec.push(char);
-                    }
-                },
-                Instruction::Between(s1, s2, s3) => {
-
-                    if !visited.contains(s1) {
-                        visited.insert(s1);
-                        vec.push(s1);
-                    }
-
-                    if !visited.contains(s2) {
-                        visited.insert(s2);
-                        vec.push(s2);
-                    }
-
-                    if !visited.contains(s3) {
-                        visited.insert(s3);
-                        vec.push(s3);
-                    }
-                }
-                Instruction::From(s1, _, s2) => {
-
-                    if !visited.contains(s1) {
-                        visited.insert(s1);
-                        vec.push(s1);
-                    }
-
-                    if !visited.contains(s2) {
-                        visited.insert(s2);
-                        vec.push(s2);
-                    }
-                }
-            }
-        }
-
-
+    let mut vars: HashMap<&str, usize> = HashMap::new();
+    for (name, _) in equations.iter().flat_map(|(terms, _)| terms) {
+        let len = vars.len();
+        vars.entry(name.as_str()).or_insert(len);
     }
-    println!("{:?}", visited.len());
 
-    let mut known_betweens = HashMap::new();
-
-    while !coord_map.contains_key("X") {
-        println!("{}", coord_map.len());
-        for inst in instructions.iter() {
-            match inst {
-                Instruction::Between(s1, s2, s3) => {
-                    if coord_map.contains_key(s2.as_str())
-                        && coord_map.contains_key(s3.as_str())
-                        && !coord_map.contains_key(s1.as_str()){
-                        *coord_map.entry(s1.as_str())
-                            .or_default() = between(&coord_map, s2, s3);
-                    }
-                    if coord_map.contains_key(s2.as_str())
-                        && !coord_map.contains_key(s3.as_str())
-                        && coord_map.contains_key(s1.as_str()){
-                        *coord_map.entry(s3.as_str())
-                            .or_default() = between_known(&coord_map, s1, s2);
-                    }
-                    if !coord_map.contains_key(s2.as_str())
-                        && coord_map.contains_key(s3.as_str())
-                        && coord_map.contains_key(s1.as_str()){
-                        *coord_map.entry(s2.as_str())
-                            .or_default() = between_known(&coord_map, s1, s3);
-                    }
-
-                    // Already know what the point is between two unknowns
-                    if known_betweens.contains_key(&(s2, s3))
-                        && !coord_map.contains_key(s1.as_str()) {
-                        *coord_map.entry(s1.as_str())
-                            .or_default() = *known_betweens.get(&(s2, s3)).unwrap();
-                    }
-
-                    if known_betweens.contains_key(&(s3, s2))
-                        && !coord_map.contains_key(s1.as_str()) {
-                        *coord_map.entry(s1.as_str())
-                            .or_default() = *known_betweens.get(&(s3, s2)).unwrap();
-                    }
-
-                    if !known_betweens.contains_key(&(s2, s3)) &&
-                        coord_map.contains_key(s1.as_str()) {
-                        known_betweens.insert((s2, s3), *coord_map.get(s1.as_str()).unwrap());
-                    }
-                }
-                Instruction::From(s1, offset, s2) => {
-                    if coord_map.contains_key(s2.as_str())
-                        && !coord_map.contains_key(s1.as_str()){
-                        *coord_map.entry(s1.as_str())
-                            .or_default() = from(&coord_map, *offset, s2);
-                    }
-
-                    if !coord_map.contains_key(s2.as_str())
-                        && coord_map.contains_key(s1.as_str()){
-                        *coord_map.entry(s2.as_str())
-                            .or_default() = from(&coord_map, (-offset.0, -offset.1), s1);
-                    }
-                }
-                _ => {}
-            }
+    // Columns: one per name, then the constant for x and for y
+    let n = vars.len();
+    let mut rows = equations.iter().map(|(terms, (x, y))| {
+        let mut row = vec![0.0; n + 2];
+        for (name, factor) in terms {
+            row[vars[name.as_str()]] += factor;
         }
+        row[n] = *x as f64;
+        row[n + 1] = *y as f64;
+        row
+    }).collect::<Vec<_>>();
+
+    let x = vars["X"];
+    let pivot = gauss_jordan(&mut rows, n)[x].expect("Nothing pins X");
+    let row = &rows[pivot];
+    if (0..n).any(|col| col != x && row[col].abs() > 1e-6) {
+        panic!("X still depends on other unknowns");
     }
-    let &shovel = coord_map.get("X").unwrap();
-    format!("{},{}", shovel.0, shovel.1)
+    format!("{},{}", row[n].round(), row[n + 1].round())
 }
 
-fn between_known(coord_map: &HashMap<&str, (i32, i32)>, b: &str, s: &str) -> (i32, i32) {
-    let (b1, b2) = coord_map.get(b).unwrap();
-    let (s1, s2) = coord_map.get(s).unwrap();
-    (2 * b1 - s1, 2 * b2 - s2)
+fn gauss_jordan(rows: &mut Vec<Vec<f64>>, n: usize) -> Vec<Option<usize>> {
+    let mut pivots = vec![None; n];
+    let mut rank = 0;
+    for col in 0..n {
+        let Some(best) = (rank..rows.len())
+            .max_by(|&a, &b| rows[a][col].abs().total_cmp(&rows[b][col].abs())) else { break };
+        if rows[best][col].abs() < 1e-9 {
+            continue;
+        }
+        rows.swap(rank, best);
+        let pivot = rows[rank].clone();
+        for (r, row) in rows.iter_mut().enumerate() {
+            let factor = if r == rank { 1.0 - 1.0 / pivot[col] } else { row[col] / pivot[col] };
+            if factor != 0.0 {
+                for (value, p) in row.iter_mut().zip(pivot.iter()) {
+                    *value -= factor * p;
+                }
+            }
+        }
+        pivots[col] = Some(rank);
+        rank += 1;
+    }
+    pivots
 }
