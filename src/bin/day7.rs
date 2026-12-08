@@ -1,6 +1,5 @@
-use std::collections::{HashMap, HashSet};
-use std::fmt::format;
 use AdventOfCode2026::solve;
+use std::collections::{HashMap, HashSet};
 
 type Parsed = Vec<Instruction>;
 
