@@ -34,7 +34,7 @@ fn resolve(mut p: usize, seed_len: usize) -> usize {
     while p >= seed_len {
         let q = p - seed_len;
         // Block k (length k) starts at offset k(k-1)/2 past the seed.
-        let mut k = (2.0 * q as f64).sqrt() as usize + 1;
+        let mut k = (2 * q).isqrt() + 1;
         while k * (k - 1) / 2 > q {
             k -= 1;
         }
