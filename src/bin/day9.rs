@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use AdventOfCode2026::solve;
 
 type Parsed = BTreeMap<(i32, i32), char>;
@@ -76,20 +76,24 @@ fn print_time(c: char) -> i32 {
 }
 
 fn connect_char(dir1: Direction, dir2: Direction) -> char {
+    connect_char_opt(dir1, dir2).expect("Cannot find empty in part 1")
+}
+
+fn connect_char_opt(dir1: Direction, dir2: Direction) -> Option<char> {
     match (dir1, dir2) {
-        (Direction::Left, Direction::Right) => '-',
-        (Direction::Right, Direction::Left) => '-',
-        (Direction::Up, Direction::Down) => '|',
-        (Direction::Down, Direction::Up) => '|',
-        (Direction::Down, Direction::Right) => 'F',
-        (Direction::Right, Direction::Down) => 'F',
-        (Direction::Down, Direction::Left) => '7',
-        (Direction::Left, Direction::Down) => '7',
-        (Direction::Up, Direction::Right) => 'L',
-        (Direction::Right, Direction::Up) => 'L',
-        (Direction::Up, Direction::Left) => 'J',
-        (Direction::Left, Direction::Up) => 'J',
-        (_, _) => panic!("Cannot construct direction: {:?}, {:?}", dir1, dir2)
+        (Direction::Left, Direction::Right) => Some('-'),
+        (Direction::Right, Direction::Left) => Some('-'),
+        (Direction::Up, Direction::Down) => Some('|'),
+        (Direction::Down, Direction::Up) => Some('|'),
+        (Direction::Down, Direction::Right) => Some('F'),
+        (Direction::Right, Direction::Down) => Some('F'),
+        (Direction::Down, Direction::Left) => Some('7'),
+        (Direction::Left, Direction::Down) => Some('7'),
+        (Direction::Up, Direction::Right) => Some('L'),
+        (Direction::Right, Direction::Up) => Some('L'),
+        (Direction::Up, Direction::Left) => Some('J'),
+        (Direction::Left, Direction::Up) => Some('J'),
+        (_, _) => None
     }
 }
 
@@ -100,9 +104,19 @@ fn print_cost((x, y): (i32, i32), c: char) -> i64 {
 }
 
 fn part1(mut parsed: Parsed) -> i64 {
+    parsed = part1_reduct(parsed);
+
+    print_board(parsed)
+}
+
+fn print_board(parsed: Parsed) -> i64 {
+    parsed.into_iter()
+        .map(|((x, y), c)| if c != '#' && c != '.' { print_cost((x, y), c) } else { 0 })
+        .sum::<i64>()
+}
+
+fn part1_reduct(mut parsed: Parsed) -> Parsed {
     loop {
-        print(&parsed);
-        println!();
         let mut printed = BTreeMap::new();
         for (&(x, y), c) in &parsed {
             if *c != '.' {
@@ -110,12 +124,7 @@ fn part1(mut parsed: Parsed) -> i64 {
                 continue;
             }
 
-            let neighbours = [
-                ((x - 1, y), Direction::Left),
-                ((x + 1, y), Direction::Right),
-                ((x, y + 1), Direction::Down),
-                ((x, y - 1), Direction::Up),
-            ];
+            let neighbours = neighbours(x, y);
 
             let blocked = neighbours.iter()
                 .filter_map(|((x, y), dir)| {
@@ -155,23 +164,20 @@ fn part1(mut parsed: Parsed) -> i64 {
         }
 
         if printed == parsed {
-            break;
+            return printed
         }
 
         parsed = printed;
     }
-
-    print(&parsed);
-
-    let part1 = parsed.into_iter()
-        .map(|((x, y), c)| if c != '#' && c != '.' { print_cost((x, y), c) } else { 0 })
-        .sum::<i64>();
-
-    part1
 }
 
-fn part2(parsed: Parsed) -> usize {
-    panic!("No solution yet")
+fn neighbours(x: i32, y: i32) -> [((i32, i32), Direction); 4] {
+    [
+        ((x - 1, y), Direction::Left),
+        ((x + 1, y), Direction::Right),
+        ((x, y + 1), Direction::Down),
+        ((x, y - 1), Direction::Up),
+    ]
 }
 
 fn print(parsed: &Parsed) {
@@ -190,4 +196,57 @@ fn print(parsed: &Parsed) {
         }
         println!();
     }
+}
+
+fn part2(mut parsed: Parsed) -> i64 {
+    parsed = part1_reduct(parsed);
+
+    let mut queue = VecDeque::new();
+    queue.push_back(((0, 0), Direction::Up, BTreeMap::new()));
+
+    let expected = parsed.iter()
+        .filter(|(x, y)| **y == '.')
+        .count();
+
+    while let Some(((x, y), prev_dir, replacements)) = queue.pop_front() {
+        if x == 0 && y == 1 && replacements.len() == expected {
+            let replacements = parsed.into_iter()
+                .map(|(xy, c)| {
+                    if replacements.contains_key(&xy) {
+                        (xy, *replacements.get(&xy).unwrap())
+                    } else {
+                        (xy, c)
+                    }
+                }).collect::<BTreeMap<_, _>>();
+            return print_board(replacements);
+        }
+        let char = replacements.get(&(x, y))
+            .or(parsed.get(&(x, y)))
+            .unwrap();
+        if *char == '.' {
+            [
+                Direction::Up,
+                Direction::Down,
+                Direction::Left,
+                Direction::Right,
+            ].into_iter()
+                .filter_map(|dir| connect_char_opt(prev_dir.reverse(), dir))
+                .for_each(|new_char| {
+                    let mut new_replacements = replacements.clone();
+                    new_replacements.insert((x, y), new_char);
+                    queue.push_back(((x, y), prev_dir, new_replacements));
+                });
+        } else if *char == '#' {
+            continue;
+        } else {
+            neighbours(x, y).into_iter()
+                .filter(|(xy, _)| parsed.contains_key(xy))
+                .filter(|(_, dir)| connects(*dir, *char))
+                .for_each(|((x, y), dir)| {
+                    queue.push_back(((x, y), dir.reverse(), replacements.clone()));
+                })
+        }
+    }
+
+    panic!("No solution found")
 }
