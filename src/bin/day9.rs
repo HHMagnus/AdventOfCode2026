@@ -205,47 +205,49 @@ fn part2(mut parsed: Parsed) -> i64 {
     queue.push_back(((0, 0), Direction::Up, BTreeMap::new()));
 
     let expected = parsed.iter()
-        .filter(|(x, y)| **y == '.')
+        .filter(|(_, y)| **y == '.')
         .count();
 
-    while let Some(((x, y), prev_dir, replacements)) = queue.pop_front() {
-        if x == 0 && y == 1 && replacements.len() == expected {
-            let replacements = parsed.into_iter()
-                .map(|(xy, c)| {
-                    if replacements.contains_key(&xy) {
-                        (xy, *replacements.get(&xy).unwrap())
-                    } else {
-                        (xy, c)
-                    }
-                }).collect::<BTreeMap<_, _>>();
-            return print_board(replacements);
-        }
-        let char = replacements.get(&(x, y))
+    while let Some(((x, y), dir, replacements)) = queue.pop_front() {
+        let char = *replacements.get(&(x, y))
             .or(parsed.get(&(x, y)))
             .unwrap();
-        if *char == '.' {
+        if char == '.' {
             [
                 Direction::Up,
                 Direction::Down,
                 Direction::Left,
                 Direction::Right,
             ].into_iter()
-                .filter_map(|dir| connect_char_opt(prev_dir.reverse(), dir))
+                .filter_map(|out| connect_char_opt(dir.reverse(), out))
                 .for_each(|new_char| {
                     let mut new_replacements = replacements.clone();
                     new_replacements.insert((x, y), new_char);
-                    queue.push_back(((x, y), prev_dir, new_replacements));
+                    queue.push_back(((x, y), dir, new_replacements));
                 });
-        } else if *char == '#' {
             continue;
-        } else {
-            neighbours(x, y).into_iter()
-                .filter(|(xy, _)| parsed.contains_key(xy))
-                .filter(|(_, dir)| connects(*dir, *char))
-                .for_each(|((x, y), dir)| {
-                    queue.push_back(((x, y), dir.reverse(), replacements.clone()));
-                })
         }
+
+        if char == '#' || !connects(dir.reverse(), char) {
+            continue;
+        }
+        if (x, y) == (0, 1) {
+            if replacements.len() == expected && connects(Direction::Up, char) {
+                let replaced = parsed.into_iter()
+                    .map(|(xy, c)| (xy, *replacements.get(&xy).unwrap_or(&c)))
+                    .collect::<BTreeMap<_, _>>();
+                return print_board(replaced);
+            }
+            continue;
+        }
+
+        neighbours(x, y).into_iter()
+            .filter(|(xy, _)| parsed.contains_key(xy))
+            .filter(|(_, out)| *out != dir.reverse())
+            .filter(|(_, out)| connects(*out, char))
+            .for_each(|(xy, out)| {
+                queue.push_back((xy, out, replacements.clone()));
+            });
     }
 
     panic!("No solution found")
