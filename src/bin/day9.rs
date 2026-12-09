@@ -119,48 +119,12 @@ fn part1_reduct(mut parsed: Parsed) -> Parsed {
     loop {
         let mut printed = BTreeMap::new();
         for (&(x, y), c) in &parsed {
-            if *c != '.' {
-                printed.insert((x, y), *c);
-                continue;
-            }
-
-            let neighbours = neighbours(x, y);
-
-            let blocked = neighbours.iter()
-                .filter_map(|((x, y), dir)| {
-                    let char = parsed.get(&(*x, *y))?;
-                    let blocked = blocks(dir.reverse(), *char);
-                    if blocked == false {
-                        Some(dir)
-                    } else {
-                        None
-                    }
-                }).collect::<Vec<_>>();
-
-            if blocked.len() == 2 {
-                let new_char = connect_char(*blocked[0], *blocked[1]);
-                printed.insert((x, y), new_char);
-                continue;
-            }
-
-            let connected = neighbours.iter()
-                .filter_map(|((x, y), dir)| {
-                    let char = parsed.get(&(*x, *y))?;
-                    let connected = connects(dir.reverse(), *char);
-                    if connected {
-                        Some(dir)
-                    } else {
-                        None
-                    }
-                }).collect::<Vec<_>>();
-
-            if connected.len() == 2 {
-                let new_char = connect_char(*connected[0], *connected[1]);
-                printed.insert((x, y), new_char);
-                continue;
-            }
-
-            printed.insert((x, y), *c);
+            let new_char = if *c == '.' {
+                reduce_cell(&parsed, x, y).unwrap_or('.')
+            } else {
+                *c
+            };
+            printed.insert((x, y), new_char);
         }
 
         if printed == parsed {
@@ -169,6 +133,99 @@ fn part1_reduct(mut parsed: Parsed) -> Parsed {
 
         parsed = printed;
     }
+}
+
+fn open_dirs(parsed: &Parsed, x: i32, y: i32) -> Vec<Direction> {
+    neighbours(x, y).into_iter()
+        .filter(|(xy, dir)| parsed.get(xy).is_some_and(|c| !blocks(dir.reverse(), *c)))
+        .map(|(_, dir)| dir)
+        .collect()
+}
+
+fn connected_dirs(parsed: &Parsed, x: i32, y: i32) -> Vec<Direction> {
+    neighbours(x, y).into_iter()
+        .filter(|(xy, dir)| parsed.get(xy).is_some_and(|c| connects(dir.reverse(), *c)))
+        .map(|(_, dir)| dir)
+        .collect()
+}
+
+fn reduce_cell(parsed: &Parsed, x: i32, y: i32) -> Option<char> {
+    let open = open_dirs(parsed, x, y);
+    if open.len() == 2 {
+        return Some(connect_char(open[0], open[1]));
+    }
+
+    let connected = connected_dirs(parsed, x, y);
+    if connected.len() == 2 {
+        return Some(connect_char(connected[0], connected[1]));
+    }
+
+    None
+}
+
+fn consistent(parsed: &Parsed, x: i32, y: i32) -> bool {
+    let c = parsed[&(x, y)];
+    match c {
+        '#' => true,
+        '.' => open_dirs(parsed, x, y).len() >= 2 && connected_dirs(parsed, x, y).len() <= 2,
+        _ => neighbours(x, y).into_iter().all(|(xy, dir)| {
+            let neighbour = parsed.get(&xy).copied().unwrap_or('#');
+            if connects(dir, c) {
+                !blocks(dir.reverse(), neighbour)
+            } else {
+                !connects(dir.reverse(), neighbour)
+            }
+        }),
+    }
+}
+
+fn loop_len(parsed: &Parsed, start: (i32, i32)) -> Option<usize> {
+    let (mut xy, mut from) = (start, None);
+    let mut len = 0;
+    loop {
+        let c = parsed[&xy];
+        if c == '.' || c == '#' {
+            return None;
+        }
+        let (next, dir) = neighbours(xy.0, xy.1).into_iter()
+            .find(|(_, dir)| connects(*dir, c) && Some(*dir) != from)?;
+        if !parsed.contains_key(&next) {
+            return None;
+        }
+        len += 1;
+        if next == start {
+            return Some(len);
+        }
+        xy = next;
+        from = Some(dir.reverse());
+    }
+}
+
+fn propagate(parsed: &mut Parsed, (x, y): (i32, i32), expected: usize) -> bool {
+    let mut placed = vec![(x, y)];
+    let mut todo = vec![(x, y)];
+    todo.extend(neighbours(x, y).map(|(xy, _)| xy));
+
+    while let Some((x, y)) = todo.pop() {
+        if !parsed.contains_key(&(x, y)) {
+            continue;
+        }
+        if !consistent(parsed, x, y) {
+            return false;
+        }
+        if parsed[&(x, y)] != '.' {
+            continue;
+        }
+        if let Some(new_char) = reduce_cell(parsed, x, y) {
+            parsed.insert((x, y), new_char);
+            placed.push((x, y));
+            todo.push((x, y));
+            todo.extend(neighbours(x, y).map(|(xy, _)| xy));
+        }
+    }
+
+    placed.into_iter()
+        .all(|xy| loop_len(parsed, xy).is_none_or(|len| len == expected))
 }
 
 fn neighbours(x: i32, y: i32) -> [((i32, i32), Direction); 4] {
@@ -198,57 +255,73 @@ fn print(parsed: &Parsed) {
     }
 }
 
+fn xcandidates(parsed: &Parsed, x: i32, y: i32) -> Vec<char> {
+    let open = open_dirs(parsed, x, y);
+    let connected = connected_dirs(parsed, x, y);
+
+    open.iter()
+        .enumerate()
+        .flat_map(|(i, dir1)| open[i + 1..].iter().map(move |dir2| (*dir1, *dir2)))
+        .filter(|(dir1, dir2)| connected.iter().all(|dir| dir == dir1 || dir == dir2))
+        .filter_map(|(dir1, dir2)| connect_char_opt(dir1, dir2))
+        .collect()
+}
+
+fn shave(parsed: &mut Parsed, expected: usize) -> bool {
+    loop {
+        let mut changed = false;
+        let dots = parsed.iter()
+            .filter(|(_, c)| **c == '.')
+            .map(|(xy, _)| *xy)
+            .collect::<Vec<_>>();
+
+        for (x, y) in dots {
+            if parsed[&(x, y)] != '.' {
+                continue;
+            }
+
+            let mut possible = candidates(parsed, x, y).into_iter()
+                .filter_map(|c| {
+                    let mut board = parsed.clone();
+                    board.insert((x, y), c);
+                    propagate(&mut board, (x, y), expected).then_some(board)
+                })
+                .collect::<Vec<_>>();
+
+            match possible.len() {
+                0 => return false,
+                1 => {
+                    *parsed = possible.pop().unwrap();
+                    changed = true;
+                }
+                _ => {}
+            }
+        }
+
+        if !changed {
+            return true;
+        }
+    }
+}
+
 fn part2(mut parsed: Parsed) -> i64 {
     parsed = part1_reduct(parsed);
-
-    let mut stack = Vec::new();
-    stack.push(((0, 0), Direction::Up, BTreeMap::new(), 1usize));
 
     let expected = parsed.values()
         .filter(|c| **c != '#')
         .count();
 
-    while let Some(((x, y), dir, replacements, len)) = stack.pop() {
-        let char = *replacements.get(&(x, y))
-            .or(parsed.get(&(x, y)))
-            .unwrap();
-        if char == '.' {
-            [
-                Direction::Up,
-                Direction::Down,
-                Direction::Left,
-                Direction::Right,
-            ].into_iter()
-                .filter_map(|out| connect_char_opt(dir.reverse(), out))
-                .for_each(|new_char| {
-                    let mut new_replacements = replacements.clone();
-                    new_replacements.insert((x, y), new_char);
-                    stack.push(((x, y), dir, new_replacements, len));
-                });
-            continue;
-        }
-
-        if char == '#' || !connects(dir.reverse(), char) {
-            continue;
-        }
-        if (x, y) == (0, 1) {
-            if len == expected && connects(Direction::Up, char) {
-                let replaced = parsed.into_iter()
-                    .map(|(xy, c)| (xy, *replacements.get(&xy).unwrap_or(&c)))
-                    .collect::<BTreeMap<_, _>>();
-                return print_board(replaced);
-            }
-            continue;
-        }
-
-        neighbours(x, y).into_iter()
-            .filter(|(xy, _)| parsed.contains_key(xy))
-            .filter(|(_, out)| *out != dir.reverse())
-            .filter(|(_, out)| connects(*out, char))
-            .for_each(|(xy, out)| {
-                stack.push((xy, out, replacements.clone(), len + 1));
-            });
+    if !shave(&mut parsed, expected) {
+        panic!("No solution found");
     }
 
-    panic!("No solution found")
+    let start = parsed.iter()
+        .find(|(_, c)| **c != '#')
+        .map(|(xy, _)| *xy)
+        .expect("No cells to print");
+    if loop_len(&parsed, start) != Some(expected) {
+        panic!("Could not reduce to a single loop");
+    }
+
+    print_board(parsed)
 }
