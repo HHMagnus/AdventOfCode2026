@@ -255,7 +255,7 @@ fn print(parsed: &Parsed) {
     }
 }
 
-fn xcandidates(parsed: &Parsed, x: i32, y: i32) -> Vec<char> {
+fn candidates(parsed: &Parsed, x: i32, y: i32) -> Vec<char> {
     let open = open_dirs(parsed, x, y);
     let connected = connected_dirs(parsed, x, y);
 
