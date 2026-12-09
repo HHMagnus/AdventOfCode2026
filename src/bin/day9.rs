@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::BTreeMap;
 use AdventOfCode2026::solve;
 
 type Parsed = BTreeMap<(i32, i32), char>;
@@ -201,14 +201,14 @@ fn print(parsed: &Parsed) {
 fn part2(mut parsed: Parsed) -> i64 {
     parsed = part1_reduct(parsed);
 
-    let mut queue = VecDeque::new();
-    queue.push_back(((0, 0), Direction::Up, BTreeMap::new()));
+    let mut stack = Vec::new();
+    stack.push(((0, 0), Direction::Up, BTreeMap::new(), 1usize));
 
-    let expected = parsed.iter()
-        .filter(|(_, y)| **y == '.')
+    let expected = parsed.values()
+        .filter(|c| **c != '#')
         .count();
 
-    while let Some(((x, y), dir, replacements)) = queue.pop_front() {
+    while let Some(((x, y), dir, replacements, len)) = stack.pop() {
         let char = *replacements.get(&(x, y))
             .or(parsed.get(&(x, y)))
             .unwrap();
@@ -223,7 +223,7 @@ fn part2(mut parsed: Parsed) -> i64 {
                 .for_each(|new_char| {
                     let mut new_replacements = replacements.clone();
                     new_replacements.insert((x, y), new_char);
-                    queue.push_back(((x, y), dir, new_replacements));
+                    stack.push(((x, y), dir, new_replacements, len));
                 });
             continue;
         }
@@ -232,7 +232,7 @@ fn part2(mut parsed: Parsed) -> i64 {
             continue;
         }
         if (x, y) == (0, 1) {
-            if replacements.len() == expected && connects(Direction::Up, char) {
+            if len == expected && connects(Direction::Up, char) {
                 let replaced = parsed.into_iter()
                     .map(|(xy, c)| (xy, *replacements.get(&xy).unwrap_or(&c)))
                     .collect::<BTreeMap<_, _>>();
@@ -246,7 +246,7 @@ fn part2(mut parsed: Parsed) -> i64 {
             .filter(|(_, out)| *out != dir.reverse())
             .filter(|(_, out)| connects(*out, char))
             .for_each(|(xy, out)| {
-                queue.push_back((xy, out, replacements.clone()));
+                stack.push((xy, out, replacements.clone(), len + 1));
             });
     }
 
