@@ -1,5 +1,6 @@
+use std::cmp::Reverse;
 use AdventOfCode2026::solve;
-use std::collections::{HashSet, VecDeque};
+use std::collections::{BinaryHeap, HashMap, HashSet, VecDeque};
 
 type Parsed = Vec<Vec<Vec<char>>>;
 
@@ -20,38 +21,43 @@ fn part1(parsed: Parsed) -> usize {
         let end = find(&matrix, 'S');
 
         let mut fewest_steps = 0;
-        'robot: for robot in robots {
-            let mut queue = VecDeque::new();
-            let mut visited = HashSet::new();
-            visited.insert(robot);
-            queue.push_back((robot, 0));
-
-            while let Some((robot, score)) = queue.pop_front() {
-                if end.contains(&robot) {
-                    fewest_steps += score;
-                    continue 'robot;
-                }
-
-                [
-                    (robot.0 + 1, robot.1),
-                    (robot.0 - 1, robot.1),
-                    (robot.0, robot.1 + 1),
-                    (robot.0, robot.1 - 1),
-                ].into_iter()
-                    .filter(|xy| matrix[xy.1][xy.0] != '#')
-                    .for_each(|xy| {
-                        if !visited.contains(&xy) {
-                            visited.insert(xy.clone());
-                            queue.push_back((xy, score + 1));
-                        }
-                    })
-            }
+        for robot in robots {
+            fewest_steps += bfs(&matrix, &end, robot);
         }
 
         part1 *= fewest_steps;
     }
 
     part1
+}
+
+fn bfs(matrix: &Vec<Vec<char>>, end: &Vec<(usize, usize)>, robot: (usize, usize)) -> usize {
+    let mut queue = VecDeque::new();
+    let mut visited = HashSet::new();
+    visited.insert(robot);
+    queue.push_back((robot, 0));
+
+    while let Some((robot, score)) = queue.pop_front() {
+        if end.contains(&robot) {
+            return score;
+        }
+
+        [
+            (robot.0 + 1, robot.1),
+            (robot.0 - 1, robot.1),
+            (robot.0, robot.1 + 1),
+            (robot.0, robot.1 - 1),
+        ].into_iter()
+            .filter(|xy| matrix[xy.1][xy.0] != '#')
+            .for_each(|xy| {
+                if !visited.contains(&xy) {
+                    visited.insert(xy.clone());
+                    queue.push_back((xy, score + 1));
+                }
+            })
+    }
+
+    panic!("No solution found")
 }
 
 fn find(matrix: &Vec<Vec<char>>, char: char) -> Vec<(usize, usize)> {
@@ -66,15 +72,17 @@ fn part2(parsed: Parsed) -> usize {
     let mut part2 = 1;
     for matrix in parsed {
         let robots = find(&matrix, '@');
-        let end = find(&matrix, 'S').into_iter()
-            .collect::<HashSet<_>>();
+        let end = find(&matrix, 'S');
 
-        let mut queue = VecDeque::new();
-        let mut visited = HashSet::new();
-        visited.insert(robots.clone());
-        queue.push_back((robots, 0));
+        let mut queue = BinaryHeap::new();
+        let mut visited = HashMap::new();
+        visited.insert(robots.clone(), 0);
+        let dist = robots.iter()
+            .map(|robot| bfs(&matrix, &end, *robot))
+            .max().unwrap();
+        queue.push((Reverse(dist), 0, robots));
 
-        while let Some((robots, score)) = queue.pop_front() {
+        while let Some((_, score, robots)) = queue.pop() {
             if robots.iter().all(|robot| end.contains(&robot)) {
                 part2 *= score;
                 break;
@@ -96,13 +104,17 @@ fn part2(parsed: Parsed) -> usize {
                         }
                     }).collect::<Vec<_>>())
                 .for_each(|robots| {
-                    if !visited.contains(&robots) {
-                        visited.insert(robots.clone());
-                        queue.push_back((robots, score + 1));
+                    if visited.contains_key(&robots) && visited[&robots] <= score + 1  {
+                        return
                     }
+                    visited.insert(robots.clone(), score + 1);
+                    let dist = robots.iter()
+                        .map(|robot| bfs(&matrix, &end, *robot))
+                        .max().unwrap();
+                    queue.push((Reverse(dist + score + 1), score + 1, robots));
                 });
         }
     }
 
-    panic!("{}", part2);
+    part2
 }
