@@ -1,14 +1,15 @@
+use std::collections::HashSet;
 use AdventOfCode2026::solve;
 
 type Parsed = Vec<Instruction>;
 
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 enum Operation {
     Add(i64),
     Sub(i64),
 }
 
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 enum If {
     Less(i64),
     More(i64),
@@ -77,5 +78,44 @@ fn part1(parsed: Parsed) -> i64 {
 }
 
 fn part2(parsed: Parsed) -> usize {
-    panic!("No solution yet")
+    let mut nums = HashSet::new();
+    nums.insert(2026);
+    for (i, inst) in parsed.iter().rev().enumerate() {
+        println!("{:?}", inst);
+        println!("{}/{} - {}", i, parsed.len(), nums.len());
+        if let Some(if_) = inst.1 {
+            nums = nums.into_iter()
+                .flat_map(|num| {
+                    let mut results = Vec::new();
+                    if !is_effected(num, if_) {
+                        results.push(num)
+                    }
+                    let reverted = revert(num, inst.0);
+                    if is_effected(reverted, if_) {
+                        results.push(reverted)
+                    }
+                    results
+                }).collect()
+        } else  {
+            nums = nums.into_iter()
+                .map(|num| revert(num, inst.0)).
+                collect()
+        }
+    }
+
+    nums.len()
+}
+
+fn revert(num: i64, operation: Operation) -> i64 {
+    match operation {
+        Operation::Add(x) => num - x,
+        Operation::Sub(x) => x - num,
+    }
+}
+
+fn is_effected(num: i64, if_: If) -> bool {
+    match if_ {
+        If::Less(x) => num < x,
+        If::More(x) => num > x,
+    }
 }
